@@ -65,7 +65,7 @@ func processImg(imagePaths <-chan string, wg *sync.WaitGroup) {
 	}
 }
 
-// Private functions
+// Helper functions
 //
 // These are basically functions that I wrote for that `worker` function.
 
@@ -93,20 +93,21 @@ func CalculateRGBValue(img image.Image) [3]uint32 {
 		return toReturn
 	}
 
+	var rSum, gSum, bSum uint64
 	for x := imgBounds.Min.X; x < imgBounds.Max.X; x++ {
 		for y := imgBounds.Min.Y; y < imgBounds.Max.Y; y++ {
 			point := img.At(x, y)
 			r, g, b, _ := point.RGBA()
 
-			toReturn[0] += r
-			toReturn[1] += g
-			toReturn[2] += b
+			rSum += uint64(r >> 8)
+			gSum += uint64(g >> 8)
+			bSum += uint64(b >> 8)
 		}
 	}
 
-	toReturn[0] = (toReturn[0] / uint32(totalPixels)) >> 8
-	toReturn[1] = (toReturn[1] / uint32(totalPixels)) >> 8
-	toReturn[2] = (toReturn[2] / uint32(totalPixels)) >> 8
+	toReturn[0] = uint32(rSum / uint64(totalPixels))
+	toReturn[1] = uint32(gSum / uint64(totalPixels))
+	toReturn[2] = uint32(bSum / uint64(totalPixels))
 	return toReturn
 }
 

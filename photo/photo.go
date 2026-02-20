@@ -35,16 +35,10 @@ func GenerateMosaic(targetImage string, tileSize int, numWorkers int) (image.Ima
 		return nil, fmt.Errorf("could not load in the target image.")
 	}
 
-	targetRGBA, ok := loadedImage.(*image.RGBA)
-	if !ok {
-		return nil, fmt.Errorf("Unable to convert the target image to an image.RGBA instance!")
-	}
+	targetRGBA := toRGBAPointer(loadedImage)
 	canvasImage := createTemplateImage(loadedImage, tileSize)
 	imgBounds := canvasImage.Bounds()
-	canvas, ok := canvasImage.(*image.RGBA)
-	if !ok {
-		return nil, fmt.Errorf("Unable to convert the provided image for canvas creation.")
-	}
+	canvas := toRGBAPointer(canvasImage)
 
 	tilePool := make(chan imageData, setup.BackPressure)
 	matchedTiles := make(chan imageData)
@@ -62,7 +56,7 @@ func GenerateMosaic(targetImage string, tileSize int, numWorkers int) (image.Ima
 		for y := imgBounds.Min.Y; y < imgBounds.Max.Y; y += tileSize {
 			crop := image.Rect(x, y, x+tileSize, y+tileSize)
 			tile := targetRGBA.SubImage(crop)
-			tileInfo := imageData{x: x, y: y, img: tile}
+			tileInfo := imageData{x: x, y: y, img: tile, tileSize: tileSize}
 			tilePool <- tileInfo
 		}
 	}
@@ -70,8 +64,8 @@ func GenerateMosaic(targetImage string, tileSize int, numWorkers int) (image.Ima
 	go func() {
 		close(tilePool)
 		matcherWg.Wait()
+		close(matchedTiles)
 	}()
-	close(matchedTiles)
 	painterWg.Wait()
 
 	return canvas, nil
@@ -97,7 +91,7 @@ func WriteImage(img image.Image, fileName string) error {
 // result_on_YYYY-MM-DD.png
 func GenerateImageName() string {
 	today := time.Now().Format("2006-01-02")
-	dateString := fmt.Sprintf("result_on_%s", today)
+	dateString := fmt.Sprintf("result_on_%s.png", today)
 	return dateString
 }
 
@@ -115,7 +109,7 @@ func tileConstructor(tiles <-chan imageData, results chan<- imageData, wg *sync.
 		}
 		closestImage = resizeImage(closestImage, info.tileSize)
 
-		results <- imageData{img: closestImage, x: info.x, y: info.y}
+		results <- imageData{img: closestImage, x: info.x, y: info.y, tileSize: info.tileSize}
 	}
 }
 
@@ -125,7 +119,7 @@ func painter(canvas *image.RGBA, tiles <-chan imageData, wg *sync.WaitGroup) {
 
 	for tile := range tiles {
 		targetRegion := image.Rect(tile.x, tile.y, tile.x+tile.tileSize, tile.y+tile.tileSize)
-		sourcePoint := image.Point{0, 0}
+		sourcePoint := tile.img.Bounds().Min
 
 		basedraw.Draw(canvas, targetRegion, tile.img, sourcePoint, draw.Src)
 	}
@@ -145,6 +139,7 @@ func findClosestMatch(targetTile image.Image) string {
 
 		dist := calculateDistance(targetRGB, tileRGB)
 		if dist < nearest {
+			nearest = dist
 			likeliest, ok := key.(string)
 			if !ok {
 				return false
@@ -174,8 +169,16 @@ func createTemplateImage(oriImage image.Image, tileSize int) image.Image {
 }
 
 func calculateDistance(v1, v2 [3]uint32) float64 {
-	sum := (float64(v1[0]-v2[0]) * float64(v1[0]-v2[0])) +
-		(float64(v1[1]-v2[1]) * float64(v1[1]-v2[1])) +
-		(float64(v1[2]-v2[2]) * float64(v1[2]-v2[2]))
-	return math.Sqrt(sum)
+	d1 := float64(v2[0]) - float64(v1[0])
+	d2 := float64(v2[1]) - float64(v1[1])
+	d3 := float64(v2[2]) - float64(v1[2])
+
+	return math.Sqrt(d1*d1 + d2*d2 + d3*d3)
+}
+
+func toRGBAPointer(item image.Image) *image.RGBA {
+	bounds := item.Bounds()
+	toReturn := image.NewRGBA(bounds)
+	draw.Draw(toReturn, bounds, item, bounds.Min, draw.Src)
+	return toReturn
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"log"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -20,13 +21,17 @@ func main() {
 
 	// Validate the target image - to see if the target image to make a photomosaic of is a .png or a .jpg file:
 	imageName := strings.ToLower(strings.TrimSpace(*target))
-	if !strings.HasSuffix(imageName, "png") || !strings.HasSuffix(imageName, "jpg") || !strings.HasSuffix(imageName, "jpeg") {
-		log.Fatalln("Target image must be a .jpg, .jpeg, or a .png file")
+	validImage, err := regexp.MatchString("\\.(png|jp[e]?g)$", imageName)
+	if err != nil {
+		log.Fatalf("Error while string matching for image validation: %v", err)
+	}
+	if !validImage {
+		log.Fatalln("Your image has to be a .png, .jpg, or a .jpeg file.")
 	}
 
 	// Initialize setup.RGBValues here:
 	log.Println("Reading in the images now...")
-	err := setup.InitializeImageMap(*imageFolder, *numWorkers)
+	err = setup.InitializeImageMap(*imageFolder, *numWorkers)
 	if err != nil {
 		log.Fatalf("Unable to initialize the image map: %v", err)
 	}
@@ -41,4 +46,5 @@ func main() {
 	mosaicName := photo.GenerateImageName()
 
 	photo.WriteImage(mosaic, mosaicName)
+	log.Println("Done generating the mosaic!")
 }
