@@ -1,2 +1,3 @@
 unused
 *.exe
+\.(png|jp[e]?g)$
